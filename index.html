@@ -686,10 +686,21 @@
         const newId = `acc_${Date.now()}`;
         const nextMembers = [...extraMembers, { id: newId, nama: trimmed, ikon: ikonBaru, createdAt: Date.now() }];
         const nextWallets = [...customWallets, { id: `tunai_${newId}`, baseName: 'Tunai', nama: 'Tunai', pemilik: newId, tipe: 'Tunai', createdAt: Date.now() }];
+        const entry = {
+          id: `log_${Date.now()}`,
+          aksi: 'TAMBAH',
+          pelakuNama: activeMemberMeta?.nama || activeRole,
+          pelakuPeran: activeRole,
+          detail: `Menambahkan account baru: ${trimmed}`,
+          nominal: 0,
+          waktuStr: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          timestamp: Date.now()
+        };
+        const nextLogs = [entry, ...activityLogs];
         setExtraMembers(nextMembers);
         setCustomWallets(nextWallets);
-        saveStateBoth((s) => ({ ...s, members: nextMembers, customWallets: nextWallets }));
-        logActivity('TAMBAH', `Menambahkan account baru: ${trimmed}`);
+        setActivityLogs(nextLogs);
+        saveStateBoth((s) => ({ ...s, members: nextMembers, customWallets: nextWallets, logs: nextLogs }));
         showToast(`Account "${trimmed}" ditambahkan!`);
       };
 
