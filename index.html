@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DompetKita - Keuangan Keluarga</title>
+  <title>DompetKita - Keuangan Keluarga (Sync Online)</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#131218" />
 
@@ -35,10 +35,7 @@
       "imports": {
         "react": "https://esm.sh/react@18.3.1",
         "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-        "lucide-react": "https://esm.sh/lucide-react@0.454.0?deps=react@18.3.1",
-        "firebase/app": "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js",
-        "firebase/auth": "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js",
-        "firebase/firestore": "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+        "lucide-react": "https://esm.sh/lucide-react@0.454.0?deps=react@18.3.1"
       }
     }
   </script>
@@ -181,26 +178,26 @@
   <div id="root"></div>
 
   <script type="text/babel" data-type="module">
-    import React, { useState, useEffect, useMemo, useRef } from 'react';
+    import React, { useState, useEffect, useMemo } from 'react';
     import { createRoot } from 'react-dom/client';
-    import { initializeApp } from 'firebase/app';
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
-    import { getFirestore, doc, onSnapshot, setDoc } from 'firebase/firestore';
     import {
       Wallet, Plus, Check, PieChart as PieChartIcon, BarChart3, Target, Trash2,
       CreditCard, Home, X, ArrowRightLeft, SlidersHorizontal, Download,
       History, Edit3, Users, FileText, ChevronDown, Lock, LogOut,
-      Sun, Moon, Palette, Cloud, CloudOff
+      Sun, Moon, Palette, Cloud, CloudOff, RefreshCw
     } from 'lucide-react';
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getFirestore, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
     // ==========================================================================
-    // 1. KONSTANTA, TEMA & KONFIGURASI SINKRONISASI CLOUD
+    // 1. KONFIGURASI FIREBASE (dompetkita-baru) & KONSTANTA
     // ==========================================================================
     const FIXED_FAMILY_NAME = 'DompetKita';
     const ACCOUNT1_RESET_CODE = '12345';
-    const LOCAL_DB_KEY = 'dompetkita_final_v2';
+    const LOCAL_DB_KEY = 'dompetkita_sync_cache_v4';
+    const SYNC_DOC_ID = 'shared_state';
 
-    // Konfigurasi Firebase Project: dompetkita-baru
     const MANUAL_FIREBASE_CONFIG = {
       apiKey: "AIzaSyBt-eXHY5wK4WxhEvj56y45BoUlXb1fj-c",
       authDomain: "dompetkita-baru.firebaseapp.com",
@@ -210,24 +207,22 @@
       appId: "1:930143701524:web:c8f784dacd3c5d304af501"
     };
 
-    const resolvedAppId = typeof __app_id !== 'undefined' ? __app_id : 'dompetkita-family';
-    const resolvedFirebaseConfig = (() => {
-      if (MANUAL_FIREBASE_CONFIG) return MANUAL_FIREBASE_CONFIG;
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        try { return JSON.parse(__firebase_config); } catch {}
-      }
-      return null;
-    })();
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'dompetkita-keluarga';
 
     let firebaseApp = null;
     let firebaseAuth = null;
     let firebaseDb = null;
-    if (resolvedFirebaseConfig) {
-      try {
-        firebaseApp = initializeApp(resolvedFirebaseConfig);
+
+    try {
+      const envConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+      const activeConfig = envConfig || MANUAL_FIREBASE_CONFIG;
+      if (activeConfig && activeConfig.apiKey && activeConfig.projectId) {
+        firebaseApp = initializeApp(activeConfig);
         firebaseAuth = getAuth(firebaseApp);
         firebaseDb = getFirestore(firebaseApp);
-      } catch {}
+      }
+    } catch (err) {
+      console.error('Firebase init error:', err);
     }
 
     const THEME_PRESETS = [
@@ -239,8 +234,7 @@
 
     const DEFAULT_MEMBERS = [
       { id: 'Papa', nama: 'Account 1 (Papa)', ikon: '👨', badgeBg: 'bg-[#7CE8EA]/15 text-[#7CE8EA] border-[#7CE8EA]/30', dot: 'bg-[#7CE8EA]', bar: 'bg-[#7CE8EA]', isDefault: true },
-      { id: 'Mama', nama: 'Account 2 (Mama)', ikon: '👩', badgeBg: 'bg-[#6638D9]/25 text-[#C4B5FD] border-[#6638D9]/40', dot: 'bg-[#6638D9]', bar: 'bg-[#6638D9]', isDefault: true },
-      { id: 'Anak', nama: 'Account 3 (Anak)', ikon: '🧒', badgeBg: 'bg-[#B5F22B]/20 text-[#B5F22B] border-[#B5F22B]/40', dot: 'bg-[#B5F22B]', bar: 'bg-[#B5F22B]', isDefault: true }
+      { id: 'Mama', nama: 'Account 2 (Mama)', ikon: '👩', badgeBg: 'bg-[#6638D9]/25 text-[#C4B5FD] border-[#6638D9]/40', dot: 'bg-[#6638D9]', bar: 'bg-[#6638D9]', isDefault: true }
     ];
 
     const EXTRA_MEMBER_STYLES = [
@@ -276,8 +270,7 @@
       { id: 'tunai_papa', baseName: 'Tunai', pemilik: 'Papa', tipe: 'Tunai' },
       { id: 'bca_mama', baseName: 'Bank BCA', pemilik: 'Mama', tipe: 'Bank' },
       { id: 'gopay_mama', baseName: 'Gopay', pemilik: 'Mama', tipe: 'E-Wallet' },
-      { id: 'tunai_mama', baseName: 'Tunai', pemilik: 'Mama', tipe: 'Tunai' },
-      { id: 'tunai_anak', baseName: 'Tunai', pemilik: 'Anak', tipe: 'Tunai' }
+      { id: 'tunai_mama', baseName: 'Tunai', pemilik: 'Mama', tipe: 'Tunai' }
     ];
 
     const getMonthOffset = (offset) => {
@@ -287,7 +280,7 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     };
 
-    const createEmptyDB = () => ({
+    const createEmptyState = () => ({
       transactions: [],
       logs: [],
       budgets: [],
@@ -301,28 +294,22 @@
       customCategories: { pengeluaran: [], pemasukan: [] },
       categoryOverrides: {},
       deletedCategoryIds: [],
-      pins: { Papa: '1234', Mama: '1234', Anak: '1234' }
+      pins: { Papa: '1234', Mama: '1234' },
+      updatedAt: Date.now()
     });
 
-    const readLocalDB = () => {
+    const readCache = () => {
       try {
         const raw = localStorage.getItem(LOCAL_DB_KEY);
-        if (raw) return JSON.parse(raw);
+        if (raw) return { ...createEmptyState(), ...JSON.parse(raw) };
       } catch {}
-      const empty = createEmptyDB();
-      try { localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(empty)); } catch {}
-      return empty;
+      return createEmptyState();
     };
 
-    const writeLocalDB = (updater) => {
+    const writeCache = (state) => {
       try {
-        const current = readLocalDB();
-        const next = typeof updater === 'function' ? updater(current) : { ...current, ...updater };
-        localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(next));
-        return next;
-      } catch {
-        return readLocalDB();
-      }
+        localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(state));
+      } catch {}
     };
 
     const formatRupiah = (angka) => {
@@ -343,19 +330,19 @@
     // 2. KOMPONEN UTAMA APLIKASI
     // ==========================================================================
     function App() {
-      const initialDB = useMemo(() => readLocalDB(), []);
-      const [cloudUser, setCloudUser] = useState(null);
-      const [syncStatus, setSyncStatus] = useState(firebaseDb ? 'connecting' : 'offline');
-      const isApplyingRemoteRef = useRef(false);
+      const initialDB = useMemo(() => readCache(), []);
+
+      const [syncStatus, setSyncStatus] = useState(firebaseDb ? 'connecting' : 'local');
+      const [fbUser, setFbUser] = useState(null);
 
       const [activeRole, setActiveRole] = useState(() => {
-        try { return localStorage.getItem('dompetkita_final_active_role') || 'Papa'; } catch { return 'Papa'; }
+        try { return localStorage.getItem('dompetkita_active_role') || 'Papa'; } catch { return 'Papa'; }
       });
       const [isAuthenticatedSession, setIsAuthenticatedSession] = useState(() => {
-        try { return sessionStorage.getItem('dompetkita_final_unlocked') === '1'; } catch { return false; }
+        try { return sessionStorage.getItem('dompetkita_pin_unlocked') === '1'; } catch { return false; }
       });
 
-      const [accountPins, setAccountPins] = useState(initialDB.pins || { Papa: '1234', Mama: '1234', Anak: '1234' });
+      const [accountPins, setAccountPins] = useState(initialDB.pins || { Papa: '1234', Mama: '1234' });
       const [transactions, setTransactions] = useState(initialDB.transactions || []);
       const [activityLogs, setActivityLogs] = useState(initialDB.logs || []);
       const [budgets, setBudgets] = useState(initialDB.budgets || []);
@@ -413,88 +400,94 @@
         try { return localStorage.getItem('dompetkita_theme_id') || 'neon'; } catch { return 'neon'; }
       });
 
+      const applyStateSnapshot = (data) => {
+        if (!data) return;
+        setAccountPins(data.pins || { Papa: '1234', Mama: '1234' });
+        setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+        setActivityLogs(Array.isArray(data.logs) ? data.logs : []);
+        setBudgets(Array.isArray(data.budgets) ? data.budgets : []);
+        setGoals(Array.isArray(data.goals) ? data.goals : []);
+        setExtraMembers(Array.isArray(data.members) ? data.members : []);
+        setMemberOverrides(data.memberOverrides || {});
+        setDeletedMemberIds(Array.isArray(data.deletedMemberIds) ? data.deletedMemberIds : []);
+        setCustomWallets(Array.isArray(data.customWallets) ? data.customWallets : []);
+        setWalletOverrides(data.walletOverrides || {});
+        setDeletedWalletIds(Array.isArray(data.deletedWalletIds) ? data.deletedWalletIds : []);
+        setCustomCategories(data.customCategories || { pengeluaran: [], pemasukan: [] });
+        setCategoryOverrides(data.categoryOverrides || {});
+        setDeletedCategoryIds(Array.isArray(data.deletedCategoryIds) ? data.deletedCategoryIds : []);
+        writeCache(data);
+      };
+
+      const saveStateBoth = async (updater) => {
+        const current = {
+          transactions, logs: activityLogs, budgets, goals,
+          members: extraMembers, memberOverrides, deletedMemberIds,
+          customWallets, walletOverrides, deletedWalletIds,
+          customCategories, categoryOverrides, deletedCategoryIds,
+          pins: accountPins
+        };
+        const next = typeof updater === 'function' ? updater(current) : { ...current, ...updater };
+        next.updatedAt = Date.now();
+        writeCache(next);
+
+        if (firebaseDb && fbUser) {
+          try {
+            const docRef = doc(firebaseDb, 'artifacts', appId, 'public', 'data', 'dompetkita', SYNC_DOC_ID);
+            await setDoc(docRef, next);
+            setSyncStatus('online');
+          } catch (err) {
+            console.error('Firestore write error:', err);
+            setSyncStatus('error');
+          }
+        }
+        return next;
+      };
+
+      // Autentikasi Firebase Anonymous
       useEffect(() => {
-        if (!firebaseAuth || !firebaseDb) {
-          setSyncStatus('offline');
+        if (!firebaseAuth) {
+          setSyncStatus('local');
           return;
         }
-        let unsubSnapshot = null;
-        let cancelled = false;
-
-        const initAuth = async () => {
+        const unsub = onAuthStateChanged(firebaseAuth, (user) => {
+          if (user) {
+            setFbUser(user);
+          }
+        });
+        (async () => {
           try {
             if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
               await signInWithCustomToken(firebaseAuth, __initial_auth_token);
             } else {
               await signInAnonymously(firebaseAuth);
             }
-          } catch {
-            if (!cancelled) setSyncStatus('error');
+          } catch (err) {
+            console.error('Firebase auth error:', err);
+            setSyncStatus('error');
           }
-        };
-
-        initAuth();
-
-        const unsubAuth = onAuthStateChanged(firebaseAuth, (user) => {
-          if (cancelled) return;
-          setCloudUser(user || null);
-          if (!user) return;
-
-          const stateDocRef = doc(firebaseDb, 'artifacts', resolvedAppId, 'public', 'data', 'family_state', 'main');
-          if (unsubSnapshot) unsubSnapshot();
-          unsubSnapshot = onSnapshot(
-            stateDocRef,
-            (snap) => {
-              if (cancelled) return;
-              setSyncStatus('online');
-              if (!snap.exists()) return;
-              const remote = snap.data();
-              isApplyingRemoteRef.current = true;
-              try {
-                if (Array.isArray(remote.transactions)) setTransactions(remote.transactions);
-                if (Array.isArray(remote.logs)) setActivityLogs(remote.logs);
-                if (Array.isArray(remote.budgets)) setBudgets(remote.budgets);
-                if (Array.isArray(remote.goals)) setGoals(remote.goals);
-                if (Array.isArray(remote.members)) setExtraMembers(remote.members);
-                if (remote.memberOverrides) setMemberOverrides(remote.memberOverrides);
-                if (Array.isArray(remote.deletedMemberIds)) setDeletedMemberIds(remote.deletedMemberIds);
-                if (Array.isArray(remote.customWallets)) setCustomWallets(remote.customWallets);
-                if (remote.walletOverrides) setWalletOverrides(remote.walletOverrides);
-                if (Array.isArray(remote.deletedWalletIds)) setDeletedWalletIds(remote.deletedWalletIds);
-                if (remote.customCategories) setCustomCategories(remote.customCategories);
-                if (remote.categoryOverrides) setCategoryOverrides(remote.categoryOverrides);
-                if (Array.isArray(remote.deletedCategoryIds)) setDeletedCategoryIds(remote.deletedCategoryIds);
-                if (remote.pins) setAccountPins(remote.pins);
-              } finally {
-                setTimeout(() => { isApplyingRemoteRef.current = false; }, 0);
-              }
-            },
-            () => {
-              if (!cancelled) setSyncStatus('error');
-            }
-          );
-        });
-
-        return () => {
-          cancelled = true;
-          unsubAuth();
-          if (unsubSnapshot) unsubSnapshot();
-        };
+        })();
+        return () => unsub();
       }, []);
 
-      const pushCloudState = (nextDB) => {
-        if (!firebaseDb || !cloudUser || isApplyingRemoteRef.current) return;
-        const stateDocRef = doc(firebaseDb, 'artifacts', resolvedAppId, 'public', 'data', 'family_state', 'main');
-        setDoc(stateDocRef, { ...nextDB, updatedAt: Date.now() }, { merge: true }).catch(() => {
+      // Real-time Listener Firestore
+      useEffect(() => {
+        if (!firebaseDb || !fbUser) return;
+        const docRef = doc(firebaseDb, 'artifacts', appId, 'public', 'data', 'dompetkita', SYNC_DOC_ID);
+        const unsub = onSnapshot(docRef, (snap) => {
+          setSyncStatus('online');
+          if (snap.exists()) {
+            applyStateSnapshot(snap.data());
+          } else {
+            const seed = createEmptyState();
+            setDoc(docRef, seed).catch(() => {});
+          }
+        }, (err) => {
+          console.error('Firestore snapshot error:', err);
           setSyncStatus('error');
         });
-      };
-
-      const saveStateBoth = (updater) => {
-        const next = writeLocalDB(updater);
-        pushCloudState(next);
-        return next;
-      };
+        return () => unsub();
+      }, [fbUser]);
 
       useEffect(() => {
         const htmlEl = document.documentElement;
@@ -528,11 +521,9 @@
           waktuStr: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
           timestamp: Date.now()
         };
-        setActivityLogs((prev) => {
-          const next = [entry, ...prev];
-          saveStateBoth((s) => ({ ...s, logs: next }));
-          return next;
-        });
+        const nextLogs = [entry, ...activityLogs];
+        setActivityLogs(nextLogs);
+        saveStateBoth((s) => ({ ...s, logs: nextLogs }));
       };
 
       const allMembers = useMemo(() => {
@@ -581,6 +572,7 @@
         return [...base, ...added];
       }, [customCategories, categoryOverrides, deletedCategoryIds]);
 
+      // HANDLERS
       const handleSaveAccountPin = (roleId, newPin) => {
         const nextPins = { ...accountPins, [roleId]: newPin };
         setAccountPins(nextPins);
@@ -594,15 +586,15 @@
         setExpandedWalletAccounts({ [roleId]: true });
         setIsAuthenticatedSession(true);
         try {
-          localStorage.setItem('dompetkita_final_active_role', roleId);
-          sessionStorage.setItem('dompetkita_final_unlocked', '1');
+          localStorage.setItem('dompetkita_active_role', roleId);
+          sessionStorage.setItem('dompetkita_pin_unlocked', '1');
         } catch {}
         showToast(`Selamat datang, ${getPeranMeta(roleId)?.nama || roleId}!`);
       };
 
       const handleLockSession = () => {
         setIsAuthenticatedSession(false);
-        try { sessionStorage.removeItem('dompetkita_final_unlocked'); } catch {}
+        try { sessionStorage.removeItem('dompetkita_pin_unlocked'); } catch {}
       };
 
       const requestSwitchOrFilterAccount = (targetRoleId, onAfterUnlock) => {
@@ -614,6 +606,7 @@
       };
 
       const handleAddCategory = (tipe, nama, ikon = '🏷️', grup = 'Kebutuhan') => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menambah kategori.', 'error'); return; }
         const trimmed = nama.trim();
         if (!trimmed) return;
         const newCat = {
@@ -634,6 +627,7 @@
       };
 
       const handleRenameCategory = (catId, newName) => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa mengubah kategori.', 'error'); return; }
         const trimmed = newName.trim();
         if (!trimmed) return;
         const nextOverrides = { ...categoryOverrides, [catId]: { ...(categoryOverrides[catId] || {}), nama: trimmed } };
@@ -643,6 +637,7 @@
       };
 
       const handleDeleteCategory = (catId) => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menghapus kategori.', 'error'); return; }
         const nextDeleted = Array.from(new Set([...deletedCategoryIds, catId]));
         const nextCustom = {
           pengeluaran: (customCategories.pengeluaran || []).filter((c) => c.id !== catId),
@@ -655,6 +650,7 @@
       };
 
       const handleAddWallet = (pemilikId, namaDompet, tipe = 'Bank') => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menambah dompet.', 'error'); return; }
         const trimmed = namaDompet.trim();
         if (!trimmed) return;
         const newWallet = { id: `wallet_${pemilikId.toLowerCase()}_${Date.now()}`, baseName: trimmed, nama: trimmed, pemilik: pemilikId, tipe, createdAt: Date.now() };
@@ -665,6 +661,7 @@
       };
 
       const handleRenameWallet = (walletId, newBaseName) => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa mengubah nama dompet.', 'error'); return; }
         const trimmed = newBaseName.trim();
         if (!trimmed) return;
         const next = { ...walletOverrides, [walletId]: { ...(walletOverrides[walletId] || {}), nama: trimmed } };
@@ -674,6 +671,7 @@
       };
 
       const handleDeleteWallet = (wallet) => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menghapus dompet.', 'error'); return; }
         const nextDel = Array.from(new Set([...deletedWalletIds, wallet.id]));
         const nextCustom = customWallets.filter((w) => w.id !== wallet.id);
         setDeletedWalletIds(nextDel);
@@ -721,22 +719,39 @@
       };
 
       const handleDeleteTransaction = (tx) => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menghapus transaksi.', 'error'); return; }
         const nextTx = transactions.filter((item) => item.id !== tx.id);
         setTransactions(nextTx);
-        saveStateBoth((s) => ({ ...s, transactions: nextTx }));
+        let nextGoals = goals;
         if ((tx.tipe === 'transfer_tabungan' || tx.tipe === 'payout_tabungan') && tx.goalId) {
-          const nextGoals = goals.map((g) => {
+          nextGoals = goals.map((g) => {
             if (g.id !== tx.goalId) return g;
             const delta = tx.tipe === 'transfer_tabungan' ? -(Number(tx.nominal) || 0) : (Number(tx.nominal) || 0);
             return { ...g, terkumpulNominal: Math.max(0, (Number(g.terkumpulNominal) || 0) + delta) };
           });
           setGoals(nextGoals);
-          saveStateBoth((s) => ({ ...s, goals: nextGoals }));
         }
+        saveStateBoth((s) => ({ ...s, transactions: nextTx, goals: nextGoals }));
         logActivity('HAPUS', `Menghapus ${tx.kategoriNama} (${tx.dompetNama})`, tx.nominal);
         showToast('Transaksi dihapus!');
       };
 
+      const handleDeleteLog = (logId) => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menghapus log.', 'error'); return; }
+        const nextLogs = activityLogs.filter((l) => l.id !== logId);
+        setActivityLogs(nextLogs);
+        saveStateBoth((s) => ({ ...s, logs: nextLogs }));
+        showToast('Log aktivitas dihapus!');
+      };
+
+      const handleClearAllLogs = () => {
+        if (!isPrimaryAccount) { showToast('Hanya Account 1 yang bisa menghapus semua log.', 'error'); return; }
+        setActivityLogs([]);
+        saveStateBoth((s) => ({ ...s, logs: [] }));
+        showToast('Semua log aktivitas berhasil dibersihkan!');
+      };
+
+      // PERHITUNGAN DATA
       const txMatchesMember = (tx, memberFilter) => {
         if (memberFilter === 'Semua') return true;
         const da = allWallets.find((d) => d.id === tx.dompetId);
@@ -928,26 +943,14 @@
                 </div>
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
-                    syncStatus === 'online'
-                      ? 'bg-[#B5F22B]/15 text-[#B5F22B] border-[#B5F22B]/30'
-                      : syncStatus === 'connecting'
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
-                      : syncStatus === 'error'
-                      ? 'bg-rose-500/15 text-rose-300 border-rose-400/30'
-                      : 'bg-[#1D1C24] text-[#94939E] border-[#2E2D38]'
-                  }`}
-                  title={
-                    syncStatus === 'online'
-                      ? 'Tersinkronisasi antar perangkat'
-                      : syncStatus === 'error'
-                      ? 'Gagal terhubung ke Firebase (cek Anonymous Auth & Firestore Rules)'
-                      : 'Mode lokal - isi MANUAL_FIREBASE_CONFIG agar online'
-                  }
-                >
-                  {syncStatus === 'online' ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
-                  {syncStatus === 'online' ? 'Online' : syncStatus === 'connecting' ? 'Sync...' : syncStatus === 'error' ? 'Error Sync' : 'Lokal'}
+                <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border flex items-center gap-1 ${
+                  syncStatus === 'online' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
+                  syncStatus === 'connecting' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' :
+                  syncStatus === 'error' ? 'bg-rose-500/15 text-rose-400 border-rose-500/30' :
+                  'bg-[#26252F] text-[#94939E] border-[#2E2D38]'
+                }`}>
+                  {syncStatus === 'online' ? <Cloud className="w-3 h-3" /> : syncStatus === 'connecting' ? <RefreshCw className="w-3 h-3 animate-spin" /> : <CloudOff className="w-3 h-3" />}
+                  <span className="hidden sm:inline">{syncStatus === 'online' ? 'Online' : syncStatus === 'connecting' ? 'Sync...' : syncStatus === 'error' ? 'Error Sync' : 'Lokal'}</span>
                 </span>
                 <button type="button" onClick={() => setColorMode((p) => p === 'dark' ? 'light' : 'dark')} className="p-2 rounded-full bg-[#1D1C24] hover:bg-[#26252F] text-[#B5F22B] border border-[#2E2D38]" title="Mode Gelap/Terang">
                   {colorMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -970,7 +973,7 @@
               <div className="max-w-5xl mx-auto px-6 flex items-center justify-between gap-3">
                 <nav className="flex items-center">
                   {[
-                    { id: 'dashboard', label: 'Beranda', icon: Home },
+                    { id: 'dashboard', label: 'Ringkasan', icon: Home },
                     { id: 'dompet', label: 'Dompet', icon: Wallet },
                     { id: 'transaksi', label: 'Riwayat & Log', icon: CreditCard },
                     { id: 'anggaran', label: 'Anggaran', icon: PieChartIcon },
@@ -1007,6 +1010,7 @@
           </div>
 
           <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5">
+            {/* TAB: RINGKASAN */}
             {activeTab === 'dashboard' && (
               <div className="space-y-5">
                 <div className="bg-[#B5F22B] text-[#131218] rounded-[32px] p-5 sm:p-7 shadow-xl space-y-5">
@@ -1074,12 +1078,13 @@
               </div>
             )}
 
+            {/* TAB: DOMPET */}
             {activeTab === 'dompet' && (
               <div className="bg-[#1D1C24] rounded-[30px] p-5 sm:p-6 border border-[#2E2D38] space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-extrabold text-lg text-white">Dompet & Rekening Keluarga</h3>
-                    <p className="text-xs text-[#94939E]">Tambah, rename, sesuaikan saldo, atau hapus dompet.</p>
+                    <p className="text-xs text-[#94939E]">{isPrimaryAccount ? 'Tambah, rename, sesuaikan saldo, atau hapus dompet.' : 'Hanya Account 1 (Papa) yang dapat mengelola dompet.'}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5 bg-[#131218] p-1 rounded-full border border-[#2E2D38]">
                     <button onClick={() => setWalletOwnerFilter('Semua')} className={`px-3 py-1 rounded-full text-xs font-extrabold ${walletOwnerFilter === 'Semua' ? 'bg-[#B5F22B] text-[#131218]' : 'text-[#94939E]'}`}>Semua</button>
@@ -1099,7 +1104,16 @@
                       </button>
                       {isOpen && (
                         <div className="p-4 border-t border-[#2E2D38]">
-                          <WalletAccountSection anggota={anggota} memberWallets={memberWallets} mapSaldo={walletBalances.mapSaldo} onAddWallet={handleAddWallet} onRenameWallet={handleRenameWallet} onDeleteWallet={handleDeleteWallet} onAdjustWallet={(w) => setShowAdjustWalletModal(w)} />
+                          <WalletAccountSection
+                            anggota={anggota}
+                            memberWallets={memberWallets}
+                            mapSaldo={walletBalances.mapSaldo}
+                            canManage={isPrimaryAccount}
+                            onAddWallet={handleAddWallet}
+                            onRenameWallet={handleRenameWallet}
+                            onDeleteWallet={handleDeleteWallet}
+                            onAdjustWallet={(w) => setShowAdjustWalletModal(w)}
+                          />
                         </div>
                       )}
                     </div>
@@ -1108,6 +1122,7 @@
               </div>
             )}
 
+            {/* TAB: RIWAYAT & LOG */}
             {activeTab === 'transaksi' && (
               <div className="bg-[#1D1C24] rounded-[30px] p-5 sm:p-6 border border-[#2E2D38] space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1131,7 +1146,7 @@
                 {txSubView === 'riwayat' ? (
                   <div className="divide-y divide-[#26252F]">
                     {filteredTransactions.length === 0 ? (
-                      <p className="text-center text-sm text-[#94939E] py-10">Belum ada transaksi di bulan ini. Klik "Catat Transaksi" untuk memulai.</p>
+                      <p className="text-center text-sm text-[#94939E] py-10">Belum ada transaksi di bulan ini.</p>
                     ) : filteredTransactions.map((tx) => (
                       <div key={tx.id} className="py-3.5 flex items-center justify-between gap-3">
                         <div className="min-w-0">
@@ -1147,152 +1162,178 @@
                           <span className={`font-black text-sm ${tx.tipe === 'pemasukan' || tx.tipe === 'payout_tabungan' ? 'text-[#B5F22B]' : tx.tipe === 'transfer' ? 'text-[#C4B5FD]' : 'text-rose-400'}`}>
                             {tx.tipe === 'pemasukan' || tx.tipe === 'payout_tabungan' ? '+' : tx.tipe === 'pengeluaran' ? '-' : ''}{formatRupiah(tx.nominal)}
                           </span>
-                          <button onClick={() => handleDeleteTransaction(tx)} className="p-1.5 text-[#94939E] hover:text-rose-400 rounded-full"><Trash2 className="w-4 h-4" /></button>
+                          {isPrimaryAccount && (
+                            <button onClick={() => handleDeleteTransaction(tx)} className="p-1.5 text-[#94939E] hover:text-rose-400 rounded-full" title="Hapus transaksi (Account 1)"><Trash2 className="w-4 h-4" /></button>
+                          )}
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#26252F]">
-                    {activityLogs.length === 0 ? (
-                      <p className="text-center text-sm text-[#94939E] py-10">Belum ada log aktivitas.</p>
-                    ) : activityLogs.map((log) => (
-                      <div key={log.id} className="py-3 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${log.aksi === 'HAPUS' ? 'bg-rose-500/20 text-rose-300' : 'bg-[#B5F22B]/20 text-[#B5F22B]'}`}>{log.aksi}</span>
-                          <div><p className="text-xs sm:text-sm font-bold text-white">{log.detail}</p><p className="text-[11px] text-[#94939E]">Oleh <strong>{log.pelakuNama}</strong> • {log.waktuStr}</p></div>
-                        </div>
-                        {log.nominal > 0 && <span className="text-xs font-extrabold text-[#B5F22B]">{formatRupiah(log.nominal)}</span>}
+                  <div className="space-y-3">
+                    {isPrimaryAccount && activityLogs.length > 0 && (
+                      <div className="flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={handleClearAllLogs}
+                          className="px-3.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-extrabold flex items-center gap-1.5 transition-all"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Hapus Semua Log
+                        </button>
                       </div>
-                    ))}
+                    )}
+                    <div className="divide-y divide-[#26252F]">
+                      {activityLogs.length === 0 ? (
+                        <p className="text-center text-sm text-[#94939E] py-10">Belum ada log aktivitas.</p>
+                      ) : activityLogs.map((log) => (
+                        <div key={log.id} className="py-3 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${log.aksi === 'HAPUS' ? 'bg-rose-500/20 text-rose-300' : 'bg-[#B5F22B]/20 text-[#B5F22B]'}`}>{log.aksi}</span>
+                            <div className="min-w-0"><p className="text-xs sm:text-sm font-bold text-white truncate">{log.detail}</p><p className="text-[11px] text-[#94939E]">Oleh <strong>{log.pelakuNama}</strong> • {log.waktuStr}</p></div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {log.nominal > 0 && <span className="text-xs font-extrabold text-[#B5F22B]">{formatRupiah(log.nominal)}</span>}
+                            {isPrimaryAccount && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLog(log.id)}
+                                className="p-1.5 text-[#94939E] hover:text-rose-400 hover:bg-rose-500/10 rounded-full transition-colors"
+                                title="Hapus log ini (Account 1)"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
+            {/* TAB: ANGGARAN */}
             {activeTab === 'anggaran' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="font-extrabold text-lg text-white">Anggaran Bulanan ({selectedMonth})</h2>
-                  <button onClick={() => setShowBudgetModal(true)} className="px-4 py-2.5 bg-[#B5F22B] text-[#131218] text-xs font-extrabold rounded-full flex items-center gap-1.5"><Plus className="w-4 h-4" /> Atur Anggaran</button>
+                  {isPrimaryAccount && (
+                    <button onClick={() => setShowBudgetModal(true)} className="px-4 py-2.5 bg-[#B5F22B] text-[#131218] text-xs font-extrabold rounded-full flex items-center gap-1.5"><Plus className="w-4 h-4" /> Atur Anggaran</button>
+                  )}
                 </div>
-                {budgetProgressList.length === 0 ? (
-                  <div className="bg-[#1D1C24] rounded-[28px] p-10 text-center border border-[#2E2D38] text-sm text-[#94939E]">
-                    Belum ada anggaran bulanan. Klik <strong className="text-white">"Atur Anggaran"</strong> untuk membuat batas pengeluaran.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {budgetProgressList.map((b) => {
-                      const isEditing = editingBudgetId === b.id;
-                      const isConfirmDel = confirmDeleteBudgetId === b.id;
-                      return (
-                        <div key={b.id} className="bg-[#1D1C24] rounded-[26px] p-5 border border-[#2E2D38] space-y-3">
-                          {isEditing ? (
-                            <div className="space-y-2.5">
-                              <input type="text" value={editingBudgetName} onChange={(e) => setEditingBudgetName(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#B5F22B] text-xs font-bold text-white outline-none" />
-                              <input type="text" inputMode="numeric" value={editingBudgetLimit ? Number(String(editingBudgetLimit).replace(/\D/g, '')).toLocaleString('id-ID') : ''} onChange={(e) => setEditingBudgetLimit(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs font-extrabold text-[#B5F22B] outline-none" />
-                              <div className="flex gap-2">
-                                <button type="button" onClick={() => {
-                                  const limitNum = Number(String(editingBudgetLimit).replace(/\D/g, '')) || b.batas;
-                                  const next = budgets.map((item) => item.id === b.id ? { ...item, customNama: editingBudgetName, kategoriNama: editingBudgetName, batasNominal: limitNum } : item);
-                                  setBudgets(next); saveStateBoth((s) => ({ ...s, budgets: next })); setEditingBudgetId(null); showToast('Anggaran diperbarui!');
-                                }} className="px-3.5 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-xs font-extrabold">Simpan</button>
-                                <button type="button" onClick={() => setEditingBudgetId(null)} className="px-3 py-1.5 rounded-full bg-[#26252F] text-[#94939E] text-xs font-bold">Batal</button>
-                              </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {budgetProgressList.map((b) => {
+                    const isEditing = editingBudgetId === b.id;
+                    const isConfirmDel = confirmDeleteBudgetId === b.id;
+                    return (
+                      <div key={b.id} className="bg-[#1D1C24] rounded-[26px] p-5 border border-[#2E2D38] space-y-3">
+                        {isEditing && isPrimaryAccount ? (
+                          <div className="space-y-2.5">
+                            <input type="text" value={editingBudgetName} onChange={(e) => setEditingBudgetName(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#B5F22B] text-xs font-bold text-white outline-none" />
+                            <input type="text" inputMode="numeric" value={editingBudgetLimit ? Number(String(editingBudgetLimit).replace(/\D/g, '')).toLocaleString('id-ID') : ''} onChange={(e) => setEditingBudgetLimit(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs font-extrabold text-[#B5F22B] outline-none" />
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => {
+                                const limitNum = Number(String(editingBudgetLimit).replace(/\D/g, '')) || b.batas;
+                                const next = budgets.map((item) => item.id === b.id ? { ...item, customNama: editingBudgetName, kategoriNama: editingBudgetName, batasNominal: limitNum } : item);
+                                setBudgets(next); saveStateBoth((s) => ({ ...s, budgets: next })); setEditingBudgetId(null); showToast('Anggaran diperbarui!');
+                              }} className="px-3.5 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-xs font-extrabold">Simpan</button>
+                              <button type="button" onClick={() => setEditingBudgetId(null)} className="px-3 py-1.5 rounded-full bg-[#26252F] text-[#94939E] text-xs font-bold">Batal</button>
                             </div>
-                          ) : (
-                            <div className="flex items-center justify-between gap-2 font-extrabold text-sm text-white">
-                              <span className="truncate">{b.ikon} {b.kategoriNama}</span>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span className={b.persen >= 100 ? 'text-rose-400 mr-1' : 'text-[#B5F22B] mr-1'}>{b.persen}%</span>
-                                <button type="button" onClick={() => { setEditingBudgetId(b.id); setEditingBudgetName(b.kategoriNama); setEditingBudgetLimit(String(b.batas)); }} className="px-2 py-1 rounded-lg bg-[#26252F] hover:bg-[#6638D9] text-[#94939E] hover:text-white text-[10px] font-bold">Rename</button>
-                                <button type="button" onClick={() => setConfirmDeleteBudgetId(isConfirmDel ? null : b.id)} className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-400 hover:text-white"><Trash2 className="w-3.5 h-3.5" /></button>
-                              </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2 font-extrabold text-sm text-white">
+                            <span className="truncate">{b.ikon} {b.kategoriNama}</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className={b.persen >= 100 ? 'text-rose-400 mr-1' : 'text-[#B5F22B] mr-1'}>{b.persen}%</span>
+                              {isPrimaryAccount && (
+                                <>
+                                  <button type="button" onClick={() => { setEditingBudgetId(b.id); setEditingBudgetName(b.kategoriNama); setEditingBudgetLimit(String(b.batas)); }} className="px-2 py-1 rounded-lg bg-[#26252F] hover:bg-[#6638D9] text-[#94939E] hover:text-white text-[10px] font-bold">Rename</button>
+                                  <button type="button" onClick={() => setConfirmDeleteBudgetId(isConfirmDel ? null : b.id)} className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-400 hover:text-white"><Trash2 className="w-3.5 h-3.5" /></button>
+                                </>
+                              )}
                             </div>
-                          )}
-                          {isConfirmDel && (
-                            <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/30 flex items-center justify-between text-xs">
-                              <span className="text-rose-200 font-bold">Hapus anggaran ini?</span>
-                              <div className="flex gap-1.5">
-                                <button type="button" onClick={() => { const next = budgets.filter((item) => item.id !== b.id); setBudgets(next); saveStateBoth((s) => ({ ...s, budgets: next })); setConfirmDeleteBudgetId(null); showToast('Anggaran dihapus!'); }} className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">Ya</button>
-                                <button type="button" onClick={() => setConfirmDeleteBudgetId(null)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#94939E] text-[11px] font-bold">Batal</button>
-                              </div>
+                          </div>
+                        )}
+                        {isConfirmDel && isPrimaryAccount && (
+                          <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/30 flex items-center justify-between text-xs">
+                            <span className="text-rose-200 font-bold">Hapus anggaran ini?</span>
+                            <div className="flex gap-1.5">
+                              <button type="button" onClick={() => { const next = budgets.filter((item) => item.id !== b.id); setBudgets(next); saveStateBoth((s) => ({ ...s, budgets: next })); setConfirmDeleteBudgetId(null); showToast('Anggaran dihapus!'); }} className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">Ya</button>
+                              <button type="button" onClick={() => setConfirmDeleteBudgetId(null)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#94939E] text-[11px] font-bold">Batal</button>
                             </div>
-                          )}
-                          <div className="w-full h-2.5 bg-[#26252F] rounded-full overflow-hidden"><div className={`h-full rounded-full ${b.persen >= 100 ? 'bg-rose-500' : 'bg-[#B5F22B]'}`} style={{ width: `${Math.min(100, b.persen)}%` }} /></div>
-                          <div className="flex justify-between text-xs text-[#94939E]"><span>Terpakai: <strong className="text-white">{formatRupiah(b.terpakai)}</strong></span><span>Batas: <strong className="text-white">{formatRupiah(b.batas)}</strong></span></div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          </div>
+                        )}
+                        <div className="w-full h-2.5 bg-[#26252F] rounded-full overflow-hidden"><div className={`h-full rounded-full ${b.persen >= 100 ? 'bg-rose-500' : 'bg-[#B5F22B]'}`} style={{ width: `${Math.min(100, b.persen)}%` }} /></div>
+                        <div className="flex justify-between text-xs text-[#94939E]"><span>Terpakai: <strong className="text-white">{formatRupiah(b.terpakai)}</strong></span><span>Batas: <strong className="text-white">{formatRupiah(b.batas)}</strong></span></div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
+            {/* TAB: TABUNGAN */}
             {activeTab === 'tabungan' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div><h2 className="font-extrabold text-lg text-white">Tabungan Keluarga</h2><p className="text-xs text-[#94939E]">Total: <strong className="text-[#B5F22B]">{formatRupiah(walletBalances.totalTabungan)}</strong></p></div>
-                  <button onClick={() => setShowGoalModal(true)} className="px-4 py-2.5 bg-[#B5F22B] text-[#131218] text-xs font-extrabold rounded-full flex items-center gap-1.5"><Plus className="w-4 h-4" /> Target Baru</button>
+                  {isPrimaryAccount && (
+                    <button onClick={() => setShowGoalModal(true)} className="px-4 py-2.5 bg-[#B5F22B] text-[#131218] text-xs font-extrabold rounded-full flex items-center gap-1.5"><Plus className="w-4 h-4" /> Target Baru</button>
+                  )}
                 </div>
-                {goals.length === 0 ? (
-                  <div className="bg-[#1D1C24] rounded-[28px] p-10 text-center border border-[#2E2D38] text-sm text-[#94939E]">
-                    Belum ada target tabungan. Klik <strong className="text-white">"Target Baru"</strong> untuk mulai menabung.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {goals.map((g) => {
-                      const persen = g.targetNominal > 0 ? Math.min(100, Math.round(((g.terkumpulNominal || 0) / g.targetNominal) * 100)) : 0;
-                      const isEditing = editingGoalId === g.id;
-                      const isConfirmDel = confirmDeleteGoalId === g.id;
-                      return (
-                        <div key={g.id} className="bg-[#1D1C24] rounded-[28px] p-5 border border-[#2E2D38] space-y-3">
-                          {isEditing ? (
-                            <div className="space-y-2">
-                              <input type="text" value={editingGoalName} onChange={(e) => setEditingGoalName(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#B5F22B] text-xs font-bold text-white outline-none" />
-                              <input type="text" value={editingGoalSubtitle} onChange={(e) => setEditingGoalSubtitle(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs text-white outline-none" />
-                              <div className="flex gap-2">
-                                <button type="button" onClick={() => { const next = goals.map((item) => item.id === g.id ? { ...item, nama: editingGoalName, subjudul: editingGoalSubtitle } : item); setGoals(next); saveStateBoth((s) => ({ ...s, goals: next })); setEditingGoalId(null); showToast('Tabungan diperbarui!'); }} className="px-3.5 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-xs font-extrabold">Simpan</button>
-                                <button type="button" onClick={() => setEditingGoalId(null)} className="px-3 py-1.5 rounded-full bg-[#26252F] text-[#94939E] text-xs font-bold">Batal</button>
-                              </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {goals.map((g) => {
+                    const persen = g.targetNominal > 0 ? Math.min(100, Math.round(((g.terkumpulNominal || 0) / g.targetNominal) * 100)) : 0;
+                    const isEditing = editingGoalId === g.id;
+                    const isConfirmDel = confirmDeleteGoalId === g.id;
+                    return (
+                      <div key={g.id} className="bg-[#1D1C24] rounded-[28px] p-5 border border-[#2E2D38] space-y-3">
+                        {isEditing && isPrimaryAccount ? (
+                          <div className="space-y-2">
+                            <input type="text" value={editingGoalName} onChange={(e) => setEditingGoalName(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#B5F22B] text-xs font-bold text-white outline-none" />
+                            <input type="text" value={editingGoalSubtitle} onChange={(e) => setEditingGoalSubtitle(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs text-white outline-none" />
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => { const next = goals.map((item) => item.id === g.id ? { ...item, nama: editingGoalName, subjudul: editingGoalSubtitle } : item); setGoals(next); saveStateBoth((s) => ({ ...s, goals: next })); setEditingGoalId(null); showToast('Tabungan diperbarui!'); }} className="px-3.5 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-xs font-extrabold">Simpan</button>
+                              <button type="button" onClick={() => setEditingGoalId(null)} className="px-3 py-1.5 rounded-full bg-[#26252F] text-[#94939E] text-xs font-bold">Batal</button>
                             </div>
-                          ) : (
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-11 h-11 rounded-2xl bg-[#6638D9]/25 text-2xl flex items-center justify-center shrink-0">{g.ikon || '👛'}</div>
-                                <div className="min-w-0"><h3 className="font-extrabold text-base text-white truncate">{g.nama}</h3>{g.subjudul && <p className="text-xs text-[#94939E] truncate">{g.subjudul}</p>}</div>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button onClick={() => setShowPayoutModal(g)} disabled={(Number(g.terkumpulNominal) || 0) <= 0} className="px-3 py-1.5 bg-[#6638D9] disabled:opacity-40 text-white font-extrabold text-xs rounded-full">Payout</button>
-                                <button onClick={() => setShowAddSavingModal(g)} className="px-3 py-1.5 bg-[#B5F22B] text-[#131218] font-extrabold text-xs rounded-full">+ Setor</button>
-                              </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-11 h-11 rounded-2xl bg-[#6638D9]/25 text-2xl flex items-center justify-center shrink-0">{g.ikon || '👛'}</div>
+                              <div className="min-w-0"><h3 className="font-extrabold text-base text-white truncate">{g.nama}</h3>{g.subjudul && <p className="text-xs text-[#94939E] truncate">{g.subjudul}</p>}</div>
                             </div>
-                          )}
-                          {!isEditing && (
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button type="button" onClick={() => { setEditingGoalId(g.id); setEditingGoalName(g.nama); setEditingGoalSubtitle(g.subjudul || ''); }} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#94939E] hover:text-white text-[10px] font-bold flex items-center gap-1"><Edit3 className="w-3 h-3" /> Rename</button>
-                              <button type="button" onClick={() => setConfirmDeleteGoalId(isConfirmDel ? null : g.id)} className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-400 hover:bg-rose-600 hover:text-white text-[10px] font-bold flex items-center gap-1"><Trash2 className="w-3 h-3" /> Hapus</button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button onClick={() => setShowPayoutModal(g)} disabled={(Number(g.terkumpulNominal) || 0) <= 0} className="px-3 py-1.5 bg-[#6638D9] disabled:opacity-40 text-white font-extrabold text-xs rounded-full">Payout</button>
+                              <button onClick={() => setShowAddSavingModal(g)} className="px-3 py-1.5 bg-[#B5F22B] text-[#131218] font-extrabold text-xs rounded-full">+ Setor</button>
                             </div>
-                          )}
-                          {isConfirmDel && (
-                            <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/30 flex items-center justify-between text-xs">
-                              <span className="text-rose-200 font-bold">Hapus tabungan ini?</span>
-                              <div className="flex gap-1.5">
-                                <button type="button" onClick={() => { const next = goals.filter((item) => item.id !== g.id); setGoals(next); saveStateBoth((s) => ({ ...s, goals: next })); setConfirmDeleteGoalId(null); showToast('Tabungan dihapus!'); }} className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">Ya</button>
-                                <button type="button" onClick={() => setConfirmDeleteGoalId(null)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#94939E] text-[11px] font-bold">Batal</button>
-                              </div>
+                          </div>
+                        )}
+                        {!isEditing && isPrimaryAccount && (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button type="button" onClick={() => { setEditingGoalId(g.id); setEditingGoalName(g.nama); setEditingGoalSubtitle(g.subjudul || ''); }} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#94939E] hover:text-white text-[10px] font-bold flex items-center gap-1"><Edit3 className="w-3 h-3" /> Rename</button>
+                            <button type="button" onClick={() => setConfirmDeleteGoalId(isConfirmDel ? null : g.id)} className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-400 hover:bg-rose-600 hover:text-white text-[10px] font-bold flex items-center gap-1"><Trash2 className="w-3 h-3" /> Hapus</button>
+                          </div>
+                        )}
+                        {isConfirmDel && isPrimaryAccount && (
+                          <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/30 flex items-center justify-between text-xs">
+                            <span className="text-rose-200 font-bold">Hapus tabungan ini?</span>
+                            <div className="flex gap-1.5">
+                              <button type="button" onClick={() => { const next = goals.filter((item) => item.id !== g.id); setGoals(next); saveStateBoth((s) => ({ ...s, goals: next })); setConfirmDeleteGoalId(null); showToast('Tabungan dihapus!'); }} className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold">Ya</button>
+                              <button type="button" onClick={() => setConfirmDeleteGoalId(null)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#94939E] text-[11px] font-bold">Batal</button>
                             </div>
-                          )}
-                          <div className="w-full h-2.5 bg-[#26252F] rounded-full overflow-hidden"><div className="h-full bg-[#B5F22B] rounded-full" style={{ width: `${persen}%` }} /></div>
-                          <div className="flex justify-between text-xs"><span className="font-extrabold text-[#B5F22B]">{formatRupiah(g.terkumpulNominal || 0)} ({persen}%)</span><span className="text-[#94939E]">Target: {formatRupiah(g.targetNominal)}</span></div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          </div>
+                        )}
+                        <div className="w-full h-2.5 bg-[#26252F] rounded-full overflow-hidden"><div className="h-full bg-[#B5F22B] rounded-full" style={{ width: `${persen}%` }} /></div>
+                        <div className="flex justify-between text-xs"><span className="font-extrabold text-[#B5F22B]">{formatRupiah(g.terkumpulNominal || 0)} ({persen}%)</span><span className="text-[#94939E]">Target: {formatRupiah(g.targetNominal)}</span></div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
+            {/* TAB: ANALISIS */}
             {activeTab === 'analisis' && (() => {
               const totalKeluarChart = categoryChartData.reduce((sum, item) => sum + item.value, 0);
               const totalNeed = categoryChartData.filter((c) => c.grup === 'Kebutuhan').reduce((s, c) => s + c.value, 0);
@@ -1397,6 +1438,7 @@
                     </div>
                   </div>
 
+                  {/* PERBANDINGAN BULAN A VS BULAN B */}
                   <div className="bg-[#1D1C24] rounded-[30px] p-5 sm:p-6 border border-[#2E2D38] space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
@@ -1478,10 +1520,12 @@
             })()}
           </main>
 
+          {/* FAB MOBILE */}
           <button onClick={() => setShowTxModal(true)} className="md:hidden fixed right-5 bottom-24 z-40 w-14 h-14 rounded-full bg-[#B5F22B] text-[#131218] shadow-2xl flex items-center justify-center active:scale-95">
             <Plus className="w-7 h-7 stroke-[2.5]" />
           </button>
 
+          {/* BOTTOM NAV MOBILE */}
           <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 bg-[#26252F]/85 backdrop-blur-xl border border-white/10 rounded-full p-1.5 grid grid-cols-6 shadow-2xl">
             {[
               { id: 'dashboard', label: 'Beranda', icon: Home },
@@ -1502,10 +1546,12 @@
             })}
           </nav>
 
+          {/* MODALS */}
           {showTxModal && (
             <ModalTambahTransaksi
               onClose={() => setShowTxModal(false)}
               userProfile={userProfile}
+              canManage={isPrimaryAccount}
               allMembers={allMembers}
               allWallets={allWallets}
               walletBalances={walletBalances.mapSaldo}
@@ -1525,41 +1571,10 @@
             />
           )}
 
-          {showBudgetModal && (
+          {showBudgetModal && isPrimaryAccount && (
             <ModalTambahAnggaran
               onClose={() => setShowBudgetModal(false)}
-              budgets={budgets}
               expenseCategories={expenseCategories}
-              onCreateCategoryAndBudget={(nama, ikon, grup, batasNominal) => {
-                const newCatId = handleAddCategory('pengeluaran', nama, ikon, grup);
-                if (!newCatId) return;
-                if (batasNominal > 0) {
-                  const newBudget = {
-                    id: newCatId,
-                    kategoriId: newCatId,
-                    kategoriNama: nama.trim(),
-                    batasNominal,
-                    updatedAt: Date.now()
-                  };
-                  const nextBudgets = [...budgets.filter((b) => b.id !== newBudget.id), newBudget];
-                  setBudgets(nextBudgets);
-                  saveStateBoth((s) => ({ ...s, budgets: nextBudgets }));
-                  logActivity('TAMBAH', `Menambah kategori & anggaran: ${nama.trim()}`, batasNominal);
-                }
-                setShowBudgetModal(false);
-              }}
-              onDeleteCategory={(catId) => {
-                handleDeleteCategory(catId);
-                const nextBudgets = budgets.filter((b) => b.kategoriId !== catId && b.id !== catId);
-                setBudgets(nextBudgets);
-                saveStateBoth((s) => ({ ...s, budgets: nextBudgets }));
-              }}
-              onDeleteBudget={(budgetId) => {
-                const nextBudgets = budgets.filter((b) => b.id !== budgetId);
-                setBudgets(nextBudgets);
-                saveStateBoth((s) => ({ ...s, budgets: nextBudgets }));
-                showToast('Anggaran dihapus!');
-              }}
               onSave={(newBudget) => {
                 const next = [...budgets.filter((b) => b.id !== newBudget.id), newBudget];
                 setBudgets(next);
@@ -1570,7 +1585,7 @@
             />
           )}
 
-          {showGoalModal && (
+          {showGoalModal && isPrimaryAccount && (
             <ModalBuatTarget
               onClose={() => setShowGoalModal(false)}
               onSave={(newGoal) => {
@@ -1618,7 +1633,7 @@
             />
           )}
 
-          {showAdjustWalletModal && (
+          {showAdjustWalletModal && isPrimaryAccount && (
             <ModalSesuaikanDompet
               wallet={showAdjustWalletModal}
               onClose={() => setShowAdjustWalletModal(null)}
@@ -1633,7 +1648,7 @@
             />
           )}
 
-          {showMemberModal && (
+          {showMemberModal && isPrimaryAccount && (
             <ModalKelolaAnggota
               onClose={() => setShowMemberModal(false)}
               allMembers={allMembers}
@@ -1648,8 +1663,11 @@
           {showStatementModal && (
             <ModalRekeningKoran
               onClose={() => setShowStatementModal(false)}
+              allMembers={allMembers}
+              allWallets={allWallets}
               transactions={transactions}
               selectedMonth={selectedMonth}
+              activeRole={activeRole}
             />
           )}
 
@@ -1682,6 +1700,9 @@
       );
     }
 
+    // ==========================================================================
+    // 3. LOGIN PIN SCREEN (DENGAN LUPA PIN ACCOUNT 1 KODE 12345)
+    // ==========================================================================
     function LoginPinScreen({ allMembers, accountPins, initialSelectedRole, onSavePin, onUnlock, toastMessage, colorMode, onToggleColorMode, themeId, onSelectTheme }) {
       const [selectedRoleId, setSelectedRoleId] = useState(() => allMembers.some((m) => m.id === initialSelectedRole) ? initialSelectedRole : (allMembers[0]?.id || 'Papa'));
       const [pinInput, setPinInput] = useState('');
@@ -1706,7 +1727,7 @@
           onSavePin(selectedRoleId, cleanPin);
           onUnlock(selectedRoleId);
         } else {
-          if (cleanPin !== String(savedPin)) { setErrorMsg(`PIN salah. (PIN awal: 1234)`); setPinInput(''); return; }
+          if (cleanPin !== String(savedPin)) { setErrorMsg('PIN salah. (Default: 1234)'); setPinInput(''); return; }
           onUnlock(selectedRoleId);
         }
       };
@@ -1749,7 +1770,7 @@
 
             <div className="space-y-2">
               <label className="text-[11px] font-extrabold uppercase tracking-wider text-[#94939E] block">1. Pilih Account</label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {allMembers.map((member) => {
                   const active = member.id === selectedRoleId;
                   return (
@@ -1763,7 +1784,7 @@
             </div>
 
             <form onSubmit={handleSubmitPin} className="space-y-3.5">
-              <input type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} required placeholder={isSettingNewPin ? 'Buat PIN (4-6 angka)' : 'Masukkan PIN (1234)'} value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '')); setErrorMsg(''); }} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] focus:border-[#B5F22B] text-center text-sm font-extrabold tracking-[0.25em] text-[#B5F22B] placeholder:tracking-normal placeholder:font-semibold outline-none" />
+              <input type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} required placeholder={isSettingNewPin ? 'Buat PIN (4-6 angka)' : 'Masukkan PIN (default: 1234)'} value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '')); setErrorMsg(''); }} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] focus:border-[#B5F22B] text-center text-sm font-extrabold tracking-[0.25em] text-[#B5F22B] placeholder:tracking-normal placeholder:font-semibold outline-none" />
               {isSettingNewPin && (
                 <input type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} required placeholder="Ulangi PIN" value={confirmPinInput} onChange={(e) => { setConfirmPinInput(e.target.value.replace(/\D/g, '')); setErrorMsg(''); }} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-center text-sm font-extrabold tracking-[0.25em] text-white placeholder:tracking-normal outline-none" />
               )}
@@ -1802,7 +1823,10 @@
       );
     }
 
-    function ModalTambahTransaksi({ onClose, userProfile, allMembers, allWallets, walletBalances, expenseCategories, incomeCategories, onAddCategory, onRenameCategory, onDeleteCategory, onSaveTx }) {
+    // ==========================================================================
+    // 4. MODAL CATAT TRANSAKSI
+    // ==========================================================================
+    function ModalTambahTransaksi({ onClose, userProfile, canManage = false, allMembers, allWallets, walletBalances, expenseCategories, incomeCategories, onAddCategory, onRenameCategory, onDeleteCategory, onSaveTx }) {
       const ownWallets = useMemo(() => allWallets.filter((d) => d.pemilik === userProfile.peran), [allWallets, userProfile.peran]);
       const [tipe, setTipe] = useState('pengeluaran');
       const [expenseGroupFilter, setExpenseGroupFilter] = useState('Semua');
@@ -1864,7 +1888,9 @@
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-extrabold uppercase text-[#94939E]">Kategori {tipe}</span>
-                    <button type="button" onClick={() => setShowCategoryManager((p) => !p)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#7CE8EA] text-[10px] font-extrabold flex items-center gap-1"><Edit3 className="w-3 h-3" /> {showCategoryManager ? 'Selesai' : 'Tambah / Edit / Hapus'}</button>
+                    {canManage && (
+                      <button type="button" onClick={() => setShowCategoryManager((p) => !p)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#7CE8EA] text-[10px] font-extrabold flex items-center gap-1"><Edit3 className="w-3 h-3" /> {showCategoryManager ? 'Selesai' : 'Tambah / Edit / Hapus'}</button>
+                    )}
                   </div>
                   {tipe === 'pengeluaran' && !showCategoryManager && (
                     <div className="flex gap-1.5">
@@ -1873,7 +1899,7 @@
                       ))}
                     </div>
                   )}
-                  {showCategoryManager ? (
+                  {showCategoryManager && canManage ? (
                     <div className="p-3 rounded-2xl bg-[#131218] border border-[#2E2D38] space-y-2.5">
                       <div className="flex gap-1.5">
                         <input type="text" maxLength={2} value={newCatIcon} onChange={(e) => setNewCatIcon(e.target.value)} className="w-10 px-2 py-2 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-center text-sm" />
@@ -1942,7 +1968,10 @@
       );
     }
 
-    function WalletAccountSection({ anggota, memberWallets, mapSaldo, onAddWallet, onRenameWallet, onDeleteWallet, onAdjustWallet }) {
+    // ==========================================================================
+    // 5. KOMPONEN & MODAL PENDUKUNG
+    // ==========================================================================
+    function WalletAccountSection({ anggota, memberWallets, mapSaldo, canManage = false, onAddWallet, onRenameWallet, onDeleteWallet, onAdjustWallet }) {
       const [showAdd, setShowAdd] = useState(false);
       const [newName, setNewName] = useState('');
       const [newType, setNewType] = useState('Bank');
@@ -1952,10 +1981,12 @@
       return (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#94939E]">Kelola dompet milik <strong className="text-white">{anggota.nama}</strong></span>
-            <button type="button" onClick={() => setShowAdd((p) => !p)} className="px-3 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-[11px] font-extrabold">+ {showAdd ? 'Tutup' : 'Tambah Dompet'}</button>
+            <span className="text-[11px] font-bold text-[#94939E]">{canManage ? <>Kelola dompet milik <strong className="text-white">{anggota.nama}</strong></> : <>Daftar dompet milik <strong className="text-white">{anggota.nama}</strong> (Hanya Account 1 yang dapat mengubah)</>}</span>
+            {canManage && (
+              <button type="button" onClick={() => setShowAdd((p) => !p)} className="px-3 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-[11px] font-extrabold">+ {showAdd ? 'Tutup' : 'Tambah Dompet'}</button>
+            )}
           </div>
-          {showAdd && (
+          {canManage && showAdd && (
             <div className="p-3 rounded-2xl bg-[#1D1C24] border border-[#2E2D38] flex flex-col sm:flex-row gap-2">
               <select value={newType} onChange={(e) => setNewType(e.target.value)} className="px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs font-extrabold text-white"><option value="Bank">Bank</option><option value="Tunai">Tunai</option><option value="E-Wallet">E-Wallet</option></select>
               <input type="text" placeholder="Nama dompet baru..." value={newName} onChange={(e) => setNewName(e.target.value)} className="flex-1 px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs text-white" />
@@ -1965,7 +1996,7 @@
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {memberWallets.map((w) => (
               <div key={w.id} className="p-4 rounded-2xl border border-[#2E2D38] bg-[#1D1C24] space-y-2">
-                {editId === w.id ? (
+                {canManage && editId === w.id ? (
                   <div className="flex gap-1.5">
                     <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#131218] border border-[#B5F22B] text-xs text-white" />
                     <button type="button" onClick={() => { onRenameWallet(w.id, editName); setEditId(null); }} className="px-2.5 py-1.5 rounded-xl bg-[#B5F22B] text-[#131218] text-[10px] font-extrabold">OK</button>
@@ -1973,11 +2004,13 @@
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0"><p className="font-extrabold text-sm text-white truncate">{w.nama}</p><p className={`text-base font-black ${(mapSaldo[w.id] || 0) < 0 ? 'text-rose-400' : 'text-[#B5F22B]'}`}>{formatRupiah(mapSaldo[w.id] || 0)}</p></div>
-                    <div className="flex gap-1 shrink-0">
-                      <button type="button" onClick={() => { setEditId(w.id); setEditName(w.baseName || w.nama); }} className="px-2 py-1 rounded-lg bg-[#26252F] text-[#94939E] text-[10px] font-bold">Rename</button>
-                      <button type="button" onClick={() => onAdjustWallet({ ...w, currentSaldo: mapSaldo[w.id] || 0 })} className="p-1.5 text-[#94939E] hover:text-white hover:bg-[#26252F] rounded-lg"><SlidersHorizontal className="w-3.5 h-3.5" /></button>
-                      <button type="button" onClick={() => onDeleteWallet(w)} className="p-1.5 text-rose-400 hover:bg-rose-600 hover:text-white rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
-                    </div>
+                    {canManage && (
+                      <div className="flex gap-1 shrink-0">
+                        <button type="button" onClick={() => { setEditId(w.id); setEditName(w.baseName || w.nama); }} className="px-2 py-1 rounded-lg bg-[#26252F] text-[#94939E] text-[10px] font-bold">Rename</button>
+                        <button type="button" onClick={() => onAdjustWallet({ ...w, currentSaldo: mapSaldo[w.id] || 0 })} className="p-1.5 text-[#94939E] hover:text-white hover:bg-[#26252F] rounded-lg"><SlidersHorizontal className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => onDeleteWallet(w)} className="p-1.5 text-rose-400 hover:bg-rose-600 hover:text-white rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1987,215 +2020,18 @@
       );
     }
 
-    function ModalTambahAnggaran({
-      onClose,
-      budgets = [],
-      expenseCategories,
-      onCreateCategoryAndBudget,
-      onDeleteCategory,
-      onDeleteBudget,
-      onSave
-    }) {
+    function ModalTambahAnggaran({ onClose, expenseCategories, onSave }) {
       const [kategoriId, setKategoriId] = useState(expenseCategories[0]?.id || 'dapur');
       const [batas, setBatas] = useState('');
-      const [showNewCatDrawer, setShowNewCatDrawer] = useState(false);
-      const [newCatName, setNewCatName] = useState('');
-      const [newCatIcon, setNewCatIcon] = useState('🏷️');
-      const [newCatGroup, setNewCatGroup] = useState('Kebutuhan');
-      const [newCatLimit, setNewCatLimit] = useState('');
-      const [confirmDeleteCatId, setConfirmDeleteCatId] = useState(null);
-      const [formError, setFormError] = useState('');
-
-      const handleSaveExistingBudget = () => {
-        const k = expenseCategories.find((x) => x.id === kategoriId);
-        const num = Number(batas.replace(/\D/g, ''));
-        if (!k) { setFormError('Pilih kategori anggaran terlebih dahulu.'); return; }
-        if (!num || num <= 0) { setFormError('Masukkan batas anggaran per bulan yang valid.'); return; }
-        setFormError('');
-        onSave({
-          id: k.id,
-          kategoriId: k.id,
-          kategoriNama: k.nama || 'Kategori',
-          batasNominal: num,
-          updatedAt: Date.now()
-        });
-      };
-
-      const handleCreateCategory = () => {
-        const trimmed = newCatName.trim();
-        if (!trimmed) { setFormError('Nama kategori baru wajib diisi.'); return; }
-        const limitNum = Number(newCatLimit.replace(/\D/g, '')) || 0;
-        setFormError('');
-        onCreateCategoryAndBudget(trimmed, newCatIcon || '🏷️', newCatGroup, limitNum);
-      };
-
-      const selectedBudgetItem = budgets.find((b) => b.kategoriId === kategoriId || b.id === kategoriId);
-
       return (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1D1C24] border border-[#2E2D38] rounded-[32px] max-w-md w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl">
-            <div className="flex justify-between items-center">
-              <div>
-                <h3 className="font-extrabold text-lg text-white">Atur Anggaran</h3>
-                <p className="text-xs text-[#94939E]">Pilih kategori, buat kategori baru, atau hapus kategori.</p>
-              </div>
-              <button onClick={onClose} className="p-2 rounded-full bg-[#26252F] text-[#94939E] hover:text-white"><X className="w-4 h-4" /></button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => { setShowNewCatDrawer((p) => !p); setFormError(''); }}
-                className={`px-3.5 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 border transition-all ${
-                  showNewCatDrawer
-                    ? 'bg-[#6638D9] text-white border-[#6638D9]'
-                    : 'bg-[#131218] text-[#B5F22B] border-[#2E2D38] hover:border-[#B5F22B]'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" /> {showNewCatDrawer ? 'Tutup Kategori Baru' : 'Kategori Baru'}
-              </button>
-
-              {selectedBudgetItem && onDeleteBudget && (
-                <button
-                  type="button"
-                  onClick={() => { onDeleteBudget(selectedBudgetItem.id); setBatas(''); }}
-                  className="px-3 py-2 rounded-full bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-extrabold flex items-center gap-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Hapus Anggaran
-                </button>
-              )}
-            </div>
-
-            {showNewCatDrawer && (
-              <div className="p-4 rounded-2xl bg-[#131218] border border-[#6638D9]/60 space-y-3 animate-fade-in">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#B5F22B]">+ Kategori Anggaran Baru</span>
-                  <span className="text-[10px] text-[#94939E]">Tersimpan permanen</span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    maxLength={2}
-                    value={newCatIcon}
-                    onChange={(e) => setNewCatIcon(e.target.value)}
-                    className="w-12 px-2 py-2.5 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-center text-base outline-none"
-                    aria-label="Emoji kategori"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Nama kategori (mis. Internet / Gym)"
-                    value={newCatName}
-                    onChange={(e) => { setNewCatName(e.target.value); setFormError(''); }}
-                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-xs font-bold text-white outline-none focus:border-[#B5F22B]"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={newCatGroup}
-                    onChange={(e) => setNewCatGroup(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-xs font-extrabold text-white outline-none"
-                  >
-                    <option value="Kebutuhan">Kebutuhan</option>
-                    <option value="Keinginan">Keinginan</option>
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="Batas awal (opsional)"
-                    value={newCatLimit ? Number(newCatLimit.replace(/\D/g, '')).toLocaleString('id-ID') : ''}
-                    onChange={(e) => setNewCatLimit(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-xs font-extrabold text-[#B5F22B] outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCreateCategory}
-                  className="w-full py-2.5 rounded-full bg-[#6638D9] hover:bg-[#572CC4] text-white text-xs font-black"
-                >
-                  Simpan Kategori & Anggaran
-                </button>
-              </div>
-            )}
-
-            <select
-              value={kategoriId}
-              onChange={(e) => { setKategoriId(e.target.value); setFormError(''); }}
-              className="w-full px-3.5 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-sm font-bold text-white outline-none"
-            >
-              {expenseCategories.map((k) => (
-                <option key={k.id} value={k.id}>{k.ikon} {k.nama} ({k.grup || 'Kebutuhan'})</option>
-              ))}
+          <div className="bg-[#1D1C24] border border-[#2E2D38] rounded-[32px] max-w-md w-full p-6 space-y-4">
+            <div className="flex justify-between items-center"><h3 className="font-extrabold text-lg text-white">Atur Anggaran</h3><button onClick={onClose} className="p-2 rounded-full bg-[#26252F] text-[#94939E]"><X className="w-4 h-4" /></button></div>
+            <select value={kategoriId} onChange={(e) => setKategoriId(e.target.value)} className="w-full px-3.5 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-sm font-bold text-white">
+              {expenseCategories.map((k) => (<option key={k.id} value={k.id}>{k.ikon} {k.nama} ({k.grup || 'Kebutuhan'})</option>))}
             </select>
-
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="Batas per bulan (Rp)"
-              value={batas ? Number(batas.replace(/\D/g, '')).toLocaleString('id-ID') : ''}
-              onChange={(e) => { setBatas(e.target.value); setFormError(''); }}
-              className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-lg font-black text-[#B5F22B] outline-none"
-            />
-
-            {formError && <p className="text-xs font-bold text-rose-400">{formError}</p>}
-
-            <button
-              type="button"
-              onClick={handleSaveExistingBudget}
-              className="w-full py-3.5 bg-[#B5F22B] text-[#131218] font-black rounded-full shadow-lg"
-            >
-              Simpan Anggaran
-            </button>
-
-            <div className="pt-2 border-t border-[#2E2D38] space-y-2">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#94939E]">Daftar Kategori Pengeluaran</p>
-              <div className="max-h-44 overflow-y-auto divide-y divide-[#26252F] rounded-2xl bg-[#131218] border border-[#2E2D38] px-3">
-                {expenseCategories.map((k) => {
-                  const isConfirming = confirmDeleteCatId === k.id;
-                  return (
-                    <div key={k.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setKategoriId(k.id)}
-                        className="text-left font-bold text-white truncate flex-1"
-                      >
-                        {k.ikon} {k.nama} <span className={`text-[10px] ml-1 ${k.grup === 'Keinginan' ? 'text-amber-400' : 'text-[#7CE8EA]'}`}>({k.grup || 'Kebutuhan'})</span>
-                      </button>
-                      {isConfirming ? (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeleteCategory(k.id);
-                              if (kategoriId === k.id) setKategoriId(expenseCategories.find((x) => x.id !== k.id)?.id || '');
-                              setConfirmDeleteCatId(null);
-                            }}
-                            className="px-2 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold"
-                          >
-                            Hapus
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteCatId(null)}
-                            className="px-2 py-1 rounded-full bg-[#26252F] text-[#94939E] text-[10px] font-bold"
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteCatId(k.id)}
-                          className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-400 hover:text-white shrink-0"
-                          title={`Hapus kategori ${k.nama}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <input type="text" inputMode="numeric" placeholder="Batas per bulan (Rp)" value={batas ? Number(batas.replace(/\D/g, '')).toLocaleString('id-ID') : ''} onChange={(e) => setBatas(e.target.value)} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-lg font-black text-[#B5F22B]" />
+            <button type="button" onClick={() => { const k = expenseCategories.find((x) => x.id === kategoriId); const num = Number(batas.replace(/\D/g, '')); if (num > 0) onSave({ id: kategoriId, kategoriId, kategoriNama: k?.nama || 'Kategori', batasNominal: num, updatedAt: Date.now() }); }} className="w-full py-3.5 bg-[#B5F22B] text-[#131218] font-black rounded-full">Simpan Anggaran</button>
           </div>
         </div>
       );
@@ -2320,7 +2156,7 @@
       );
     }
 
-    function ModalRekeningKoran({ onClose, transactions, selectedMonth }) {
+    function ModalRekeningKoran({ onClose, allMembers, allWallets, transactions, selectedMonth, activeRole }) {
       const [statementMonth, setStatementMonth] = useState(selectedMonth);
       const data = useMemo(() => {
         const sorted = [...transactions].sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
@@ -2358,9 +2194,7 @@
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#26252F] text-[#94939E] uppercase text-[10px]"><tr><th className="py-2 px-3">Tanggal</th><th className="py-2 px-3">Keterangan</th><th className="py-2 px-3 text-right">Masuk</th><th className="py-2 px-3 text-right">Keluar</th><th className="py-2 px-3 text-right">Saldo</th></tr></thead>
                 <tbody className="divide-y divide-[#26252F]">
-                  {data.rows.length === 0 ? (
-                    <tr><td colSpan={5} className="py-8 text-center text-[#94939E]">Belum ada mutasi pada periode ini.</td></tr>
-                  ) : data.rows.map((r) => (
+                  {data.rows.map((r) => (
                     <tr key={r.id}><td className="py-2 px-3 whitespace-nowrap text-[#94939E]">{r.tanggal}</td><td className="py-2 px-3 font-bold text-white">{r.ket}</td><td className="py-2 px-3 text-right text-[#B5F22B]">{r.kredit > 0 ? `+${formatRupiah(r.kredit)}` : '-'}</td><td className="py-2 px-3 text-right text-rose-400">{r.debit > 0 ? `-${formatRupiah(r.debit)}` : '-'}</td><td className="py-2 px-3 text-right font-black text-white">{formatRupiah(r.saldo)}</td></tr>
                   ))}
                 </tbody>
@@ -2378,7 +2212,7 @@
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1D1C24] border border-[#2E2D38] rounded-[32px] max-w-sm w-full p-6 space-y-4">
             <div className="flex justify-between items-center"><h3 className="font-extrabold text-base text-white">Buka {targetMember?.nama}</h3><button onClick={onClose} className="p-2 rounded-full bg-[#26252F] text-[#94939E]"><X className="w-4 h-4" /></button></div>
-            <input type="password" inputMode="numeric" maxLength={6} autoFocus placeholder="Masukkan PIN (1234)" value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '')); setErr(''); }} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-center text-sm font-extrabold tracking-[0.25em] text-[#B5F22B] placeholder:tracking-normal" />
+            <input type="password" inputMode="numeric" maxLength={6} autoFocus placeholder="Masukkan PIN (default: 1234)" value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '')); setErr(''); }} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-center text-sm font-extrabold tracking-[0.25em] text-[#B5F22B] placeholder:tracking-normal" />
             {err && <p className="text-xs text-rose-400 font-bold text-center">{err}</p>}
             <button type="button" onClick={() => { if (!savedPin) { if (pinInput.length >= 4) { onSavePin(pinInput); onSuccess(); } } else if (pinInput === String(savedPin)) { onSuccess(); } else setErr('PIN salah.'); }} className="w-full py-3 rounded-full bg-[#B5F22B] text-[#131218] text-xs font-black">Verifikasi & Buka</button>
           </div>
