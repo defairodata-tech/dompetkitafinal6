@@ -200,16 +200,14 @@
     const ACCOUNT1_RESET_CODE = '12345';
     const LOCAL_DB_KEY = 'dompetkita_final_v2';
 
-    // GANTI ISI OBJEK INI DENGAN firebaseConfig DARI FIREBASE CONSOLE ANDA
-    // (Panduan lengkap ada di file panduan_sync_online_dompetkita.md)
+    // Konfigurasi Firebase Project: dompetkita-baru
     const MANUAL_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyCOz--8M6xGhgJnco3K-_8VGyBAQUyA15o",
-      authDomain: "dompetkita-keluarga-3bf81.firebaseapp.com",
-      projectId: "dompetkita-keluarga-3bf81",
-      storageBucket: "dompetkita-keluarga-3bf81.firebasestorage.app",
-      messagingSenderId: "331033768785",
-      appId: "1:331033768785:web:28bf304d1d3be67d075970",
-      measurementId: "G-4GX61KFF2J"
+      apiKey: "AIzaSyBt-eXHY5wK4WxhEvj56y45BoUlXb1fj-c",
+      authDomain: "dompetkita-baru.firebaseapp.com",
+      projectId: "dompetkita-baru",
+      storageBucket: "dompetkita-baru.firebasestorage.app",
+      messagingSenderId: "930143701524",
+      appId: "1:930143701524:web:c8f784dacd3c5d304af501"
     };
 
     const resolvedAppId = typeof __app_id !== 'undefined' ? __app_id : 'dompetkita-family';
@@ -289,7 +287,6 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     };
 
-    // Data awal BERSIH: Semua saldo, transaksi, anggaran, tabungan, dan log = 0 / kosong
     const createEmptyDB = () => ({
       transactions: [],
       logs: [],
@@ -416,7 +413,6 @@
         try { return localStorage.getItem('dompetkita_theme_id') || 'neon'; } catch { return 'neon'; }
       });
 
-      // Sinkronisasi Real-Time ke Cloud Database (Rule 1, 2, 3)
       useEffect(() => {
         if (!firebaseAuth || !firebaseDb) {
           setSyncStatus('offline');
@@ -585,7 +581,6 @@
         return [...base, ...added];
       }, [customCategories, categoryOverrides, deletedCategoryIds]);
 
-      // HANDLERS
       const handleSaveAccountPin = (roleId, newPin) => {
         const nextPins = { ...accountPins, [roleId]: newPin };
         setAccountPins(nextPins);
@@ -742,7 +737,6 @@
         showToast('Transaksi dihapus!');
       };
 
-      // PERHITUNGAN DATA
       const txMatchesMember = (tx, memberFilter) => {
         if (memberFilter === 'Semua') return true;
         const da = allWallets.find((d) => d.id === tx.dompetId);
@@ -1013,7 +1007,6 @@
           </div>
 
           <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5">
-            {/* TAB: BERANDA (RINGKASAN) */}
             {activeTab === 'dashboard' && (
               <div className="space-y-5">
                 <div className="bg-[#B5F22B] text-[#131218] rounded-[32px] p-5 sm:p-7 shadow-xl space-y-5">
@@ -1081,7 +1074,6 @@
               </div>
             )}
 
-            {/* TAB: DOMPET */}
             {activeTab === 'dompet' && (
               <div className="bg-[#1D1C24] rounded-[30px] p-5 sm:p-6 border border-[#2E2D38] space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1116,7 +1108,6 @@
               </div>
             )}
 
-            {/* TAB: RIWAYAT & LOG */}
             {activeTab === 'transaksi' && (
               <div className="bg-[#1D1C24] rounded-[30px] p-5 sm:p-6 border border-[#2E2D38] space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1179,7 +1170,6 @@
               </div>
             )}
 
-            {/* TAB: ANGGARAN */}
             {activeTab === 'anggaran' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -1239,7 +1229,6 @@
               </div>
             )}
 
-            {/* TAB: TABUNGAN */}
             {activeTab === 'tabungan' && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -1304,7 +1293,6 @@
               </div>
             )}
 
-            {/* TAB: ANALISIS */}
             {activeTab === 'analisis' && (() => {
               const totalKeluarChart = categoryChartData.reduce((sum, item) => sum + item.value, 0);
               const totalNeed = categoryChartData.filter((c) => c.grup === 'Kebutuhan').reduce((s, c) => s + c.value, 0);
@@ -1409,7 +1397,6 @@
                     </div>
                   </div>
 
-                  {/* PERBANDINGAN ANTAR BULAN / RENTANG PERIODE */}
                   <div className="bg-[#1D1C24] rounded-[30px] p-5 sm:p-6 border border-[#2E2D38] space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
@@ -1491,12 +1478,10 @@
             })()}
           </main>
 
-          {/* FAB MOBILE */}
           <button onClick={() => setShowTxModal(true)} className="md:hidden fixed right-5 bottom-24 z-40 w-14 h-14 rounded-full bg-[#B5F22B] text-[#131218] shadow-2xl flex items-center justify-center active:scale-95">
             <Plus className="w-7 h-7 stroke-[2.5]" />
           </button>
 
-          {/* BOTTOM NAV MOBILE */}
           <nav className="md:hidden fixed bottom-3 inset-x-3 z-30 bg-[#26252F]/85 backdrop-blur-xl border border-white/10 rounded-full p-1.5 grid grid-cols-6 shadow-2xl">
             {[
               { id: 'dashboard', label: 'Beranda', icon: Home },
@@ -1517,7 +1502,6 @@
             })}
           </nav>
 
-          {/* MODALS */}
           {showTxModal && (
             <ModalTambahTransaksi
               onClose={() => setShowTxModal(false)}
@@ -1698,9 +1682,6 @@
       );
     }
 
-    // ==========================================================================
-    // 3. LOGIN PIN SCREEN (DENGAN LUPA PIN ACCOUNT 1 KODE 12345)
-    // ==========================================================================
     function LoginPinScreen({ allMembers, accountPins, initialSelectedRole, onSavePin, onUnlock, toastMessage, colorMode, onToggleColorMode, themeId, onSelectTheme }) {
       const [selectedRoleId, setSelectedRoleId] = useState(() => allMembers.some((m) => m.id === initialSelectedRole) ? initialSelectedRole : (allMembers[0]?.id || 'Papa'));
       const [pinInput, setPinInput] = useState('');
@@ -1821,9 +1802,6 @@
       );
     }
 
-    // ==========================================================================
-    // 4. MODAL CATAT TRANSAKSI (KEBUTUHAN / KEINGINAN + TAMBAH/RENAME/HAPUS)
-    // ==========================================================================
     function ModalTambahTransaksi({ onClose, userProfile, allMembers, allWallets, walletBalances, expenseCategories, incomeCategories, onAddCategory, onRenameCategory, onDeleteCategory, onSaveTx }) {
       const ownWallets = useMemo(() => allWallets.filter((d) => d.pemilik === userProfile.peran), [allWallets, userProfile.peran]);
       const [tipe, setTipe] = useState('pengeluaran');
@@ -1964,9 +1942,6 @@
       );
     }
 
-    // ==========================================================================
-    // 5. KOMPONEN & MODAL PENDUKUNG
-    // ==========================================================================
     function WalletAccountSection({ anggota, memberWallets, mapSaldo, onAddWallet, onRenameWallet, onDeleteWallet, onAdjustWallet }) {
       const [showAdd, setShowAdd] = useState(false);
       const [newName, setNewName] = useState('');
