@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="id" class="dark">
 <head>
@@ -1608,6 +1609,9 @@
             <ModalTambahAnggaran
               onClose={() => setShowBudgetModal(false)}
               expenseCategories={expenseCategories}
+              onAddCategory={handleAddCategory}
+              onRenameCategory={handleRenameCategory}
+              onDeleteCategory={handleDeleteCategory}
               onSave={(newBudget) => {
                 const next = [...budgets.filter((b) => b.id !== newBudget.id), newBudget];
                 setBudgets(next);
@@ -2005,64 +2009,64 @@
     // 5. KOMPONEN & MODAL PENDUKUNG
     // ==========================================================================
     function WalletAccountSection({ anggota, memberWallets, mapSaldo, canManage = false, onAddWallet, onRenameWallet, onDeleteWallet, onAdjustWallet }) {
-      const [showAdd, setShowAdd] = useState(false);
-      const [newName, setNewName] = useState('');
-      const [newType, setNewType] = useState('Bank');
-      const [editId, setEditId] = useState(null);
-      const [editName, setEditName] = useState('');
-
-      return (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#94939E]">{canManage ? <>Kelola dompet milik <strong className="text-white">{anggota.nama}</strong></> : <>Daftar dompet milik <strong className="text-white">{anggota.nama}</strong> (Hanya Account 1 yang dapat mengubah)</>}</span>
-            {canManage && (
-              <button type="button" onClick={() => setShowAdd((p) => !p)} className="px-3 py-1.5 rounded-full bg-[#B5F22B] text-[#131218] text-[11px] font-extrabold">+ {showAdd ? 'Tutup' : 'Tambah Dompet'}</button>
-            )}
-          </div>
-          {canManage && showAdd && (
-            <div className="p-3 rounded-2xl bg-[#1D1C24] border border-[#2E2D38] flex flex-col sm:flex-row gap-2">
-              <select value={newType} onChange={(e) => setNewType(e.target.value)} className="px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs font-extrabold text-white"><option value="Bank">Bank</option><option value="Tunai">Tunai</option><option value="E-Wallet">E-Wallet</option></select>
-              <input type="text" placeholder="Nama dompet baru..." value={newName} onChange={(e) => setNewName(e.target.value)} className="flex-1 px-3 py-2 rounded-xl bg-[#131218] border border-[#2E2D38] text-xs text-white" />
-              <button type="button" onClick={() => { onAddWallet(anggota.id, newName, newType); setNewName(''); setShowAdd(false); }} className="px-4 py-2 rounded-xl bg-[#6638D9] text-white text-xs font-extrabold">Simpan</button>
-            </div>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {memberWallets.map((w) => (
-              <div key={w.id} className="p-4 rounded-2xl border border-[#2E2D38] bg-[#1D1C24] space-y-2">
-                {canManage && editId === w.id ? (
-                  <div className="flex gap-1.5">
-                    <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#131218] border border-[#B5F22B] text-xs text-white" />
-                    <button type="button" onClick={() => { onRenameWallet(w.id, editName); setEditId(null); }} className="px-2.5 py-1.5 rounded-xl bg-[#B5F22B] text-[#131218] text-[10px] font-extrabold">OK</button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0"><p className="font-extrabold text-sm text-white truncate">{w.nama}</p><p className={`text-base font-black ${(mapSaldo[w.id] || 0) < 0 ? 'text-rose-400' : 'text-[#B5F22B]'}`}>{formatRupiah(mapSaldo[w.id] || 0)}</p></div>
-                    {canManage && (
-                      <div className="flex gap-1 shrink-0">
-                        <button type="button" onClick={() => { setEditId(w.id); setEditName(w.baseName || w.nama); }} className="px-2 py-1 rounded-lg bg-[#26252F] text-[#94939E] text-[10px] font-bold">Rename</button>
-                        <button type="button" onClick={() => onAdjustWallet({ ...w, currentSaldo: mapSaldo[w.id] || 0 })} className="p-1.5 text-[#94939E] hover:text-white hover:bg-[#26252F] rounded-lg"><SlidersHorizontal className="w-3.5 h-3.5" /></button>
-                        <button type="button" onClick={() => onDeleteWallet(w)} className="p-1.5 text-rose-400 hover:bg-rose-600 hover:text-white rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      );
-    }
-
-    function ModalTambahAnggaran({ onClose, expenseCategories, onSave }) {
+    function ModalTambahAnggaran({ onClose, expenseCategories, onAddCategory, onRenameCategory, onDeleteCategory, onSave }) {
       const [kategoriId, setKategoriId] = useState(expenseCategories[0]?.id || 'dapur');
       const [batas, setBatas] = useState('');
+      const [showCategoryManager, setShowCategoryManager] = useState(false);
+      const [newCatName, setNewCatName] = useState('');
+      const [newCatIcon, setNewCatIcon] = useState('🏷️');
+      const [newCatGroup, setNewCatGroup] = useState('Kebutuhan');
+      const [editingCatId, setEditingCatId] = useState(null);
+      const [editingCatName, setEditingCatName] = useState('');
+
       return (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1D1C24] border border-[#2E2D38] rounded-[32px] max-w-md w-full p-6 space-y-4">
             <div className="flex justify-between items-center"><h3 className="font-extrabold text-lg text-white">Atur Anggaran</h3><button onClick={onClose} className="p-2 rounded-full bg-[#26252F] text-[#94939E]"><X className="w-4 h-4" /></button></div>
-            <select value={kategoriId} onChange={(e) => setKategoriId(e.target.value)} className="w-full px-3.5 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-sm font-bold text-white">
-              {expenseCategories.map((k) => (<option key={k.id} value={k.id}>{k.ikon} {k.nama} ({k.grup || 'Kebutuhan'})</option>))}
-            </select>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-extrabold uppercase text-[#94939E]">Kategori Anggaran</span>
+                <button type="button" onClick={() => setShowCategoryManager((p) => !p)} className="px-2.5 py-1 rounded-full bg-[#26252F] text-[#7CE8EA] text-[10px] font-extrabold flex items-center gap-1"><Edit3 className="w-3 h-3" /> {showCategoryManager ? 'Selesai' : 'Tambah / Edit / Hapus'}</button>
+              </div>
+              {showCategoryManager ? (
+                <div className="p-3 rounded-2xl bg-[#131218] border border-[#2E2D38] space-y-2.5">
+                  <div className="flex gap-1.5">
+                    <input type="text" maxLength={2} value={newCatIcon} onChange={(e) => setNewCatIcon(e.target.value)} className="w-10 px-2 py-2 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-center text-sm" />
+                    <input type="text" placeholder="Nama kategori baru..." value={newCatName} onChange={(e) => setNewCatName(e.target.value)} className="flex-1 px-3 py-2 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-xs font-bold text-white outline-none" />
+                  </div>
+                  <div className="flex gap-2">
+                    <select value={newCatGroup} onChange={(e) => setNewCatGroup(e.target.value)} className="flex-1 px-3 py-1.5 rounded-xl bg-[#1D1C24] border border-[#2E2D38] text-xs font-bold text-white outline-none">
+                      <option value="Kebutuhan">Grup: Kebutuhan</option><option value="Keinginan">Grup: Keinginan</option>
+                    </select>
+                    <button type="button" onClick={() => { const id = onAddCategory('pengeluaran', newCatName, newCatIcon, newCatGroup); if (id) setKategoriId(id); setNewCatName(''); }} className="px-4 py-1.5 rounded-xl bg-[#B5F22B] text-[#131218] text-xs font-extrabold">+ Tambah</button>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto divide-y divide-[#26252F]">
+                    {expenseCategories.map((k) => (
+                      <div key={k.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        {editingCatId === k.id ? (
+                          <div className="flex gap-1.5 flex-1">
+                            <input type="text" value={editingCatName} onChange={(e) => setEditingCatName(e.target.value)} autoFocus className="flex-1 px-2.5 py-1 rounded-lg bg-[#1D1C24] border border-[#B5F22B] text-xs text-white" />
+                            <button type="button" onClick={() => { onRenameCategory(k.id, editingCatName); setEditingCatId(null); }} className="px-2.5 py-1 rounded-lg bg-[#B5F22B] text-[#131218] text-[10px] font-extrabold">Simpan</button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="font-bold text-white truncate">{k.ikon} {k.nama} <span className={`text-[9px] ml-1 ${k.grup === 'Keinginan' ? 'text-amber-400' : 'text-[#7CE8EA]'}`}>({k.grup || 'Kebutuhan'})</span></span>
+                            <div className="flex gap-1 shrink-0">
+                              <button type="button" onClick={() => { setEditingCatId(k.id); setEditingCatName(k.nama); }} className="px-2 py-1 rounded-lg bg-[#26252F] text-[#94939E] text-[10px] font-bold">Rename</button>
+                              <button type="button" onClick={() => onDeleteCategory(k.id)} className="p-1 rounded-lg bg-rose-500/15 text-rose-400"><Trash2 className="w-3 h-3" /></button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <select value={kategoriId} onChange={(e) => setKategoriId(e.target.value)} className="w-full px-3.5 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-sm font-bold text-white">
+                  {expenseCategories.map((k) => (<option key={k.id} value={k.id}>{k.ikon} {k.nama} ({k.grup || 'Kebutuhan'})</option>))}
+                </select>
+              )}
+            </div>
             <input type="text" inputMode="numeric" placeholder="Batas per bulan (Rp)" value={batas ? Number(batas.replace(/\D/g, '')).toLocaleString('id-ID') : ''} onChange={(e) => setBatas(e.target.value)} className="w-full px-4 py-3 rounded-2xl bg-[#131218] border border-[#2E2D38] text-lg font-black text-[#B5F22B]" />
             <button type="button" onClick={() => { const k = expenseCategories.find((x) => x.id === kategoriId); const num = Number(batas.replace(/\D/g, '')); if (num > 0) onSave({ id: kategoriId, kategoriId, kategoriNama: k?.nama || 'Kategori', batasNominal: num, updatedAt: Date.now() }); }} className="w-full py-3.5 bg-[#B5F22B] text-[#131218] font-black rounded-full">Simpan Anggaran</button>
           </div>
@@ -2311,3 +2315,4 @@
   </script>
 </body>
 </html>
+```
