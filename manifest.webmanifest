@@ -1,0 +1,25 @@
+{
+"name": "DompetKita - Keuangan Keluarga",
+"short_name": "DompetKita",
+"description": "Aplikasi pencatatan keuangan keluarga modern.",
+"start_url": "/",
+"scope": "/",
+"display": "standalone",
+"orientation": "portrait",
+"background_color": "#131218",
+"theme_color": "#131218",
+"icons": [
+{
+"src": "/icon-192.png",
+"sizes": "192x192",
+"type": "image/png",
+"purpose": "any maskable"
+},
+{
+"src": "/icon-512.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any maskable"
+}
+]
+}
