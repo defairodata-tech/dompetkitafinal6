@@ -731,8 +731,19 @@
           });
           setGoals(nextGoals);
         }
-        saveStateBoth((s) => ({ ...s, transactions: nextTx, goals: nextGoals }));
-        logActivity('HAPUS', `Menghapus ${tx.kategoriNama} (${tx.dompetNama})`, tx.nominal);
+        const entry = {
+          id: `log_${Date.now()}`,
+          aksi: 'HAPUS',
+          pelakuNama: activeMemberMeta?.nama || activeRole,
+          pelakuPeran: activeRole,
+          detail: `Menghapus ${tx.kategoriNama} (${tx.dompetNama})`,
+          nominal: Number(tx.nominal) || 0,
+          waktuStr: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          timestamp: Date.now()
+        };
+        const nextLogs = [entry, ...activityLogs];
+        setActivityLogs(nextLogs);
+        saveStateBoth((s) => ({ ...s, transactions: nextTx, goals: nextGoals, logs: nextLogs }));
         showToast('Transaksi dihapus!');
       };
 
@@ -1562,9 +1573,20 @@
               onDeleteCategory={handleDeleteCategory}
               onSaveTx={(newTx) => {
                 const next = [newTx, ...transactions];
+                const entry = {
+                  id: `log_${Date.now()}`,
+                  aksi: 'TAMBAH',
+                  pelakuNama: activeMemberMeta?.nama || activeRole,
+                  pelakuPeran: activeRole,
+                  detail: `${newTx.tipe.toUpperCase()}: ${newTx.kategoriNama} (${newTx.dompetNama})`,
+                  nominal: Number(newTx.nominal) || 0,
+                  waktuStr: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+                  timestamp: Date.now()
+                };
+                const nextLogs = [entry, ...activityLogs];
                 setTransactions(next);
-                saveStateBoth((s) => ({ ...s, transactions: next }));
-                logActivity('TAMBAH', `${newTx.tipe.toUpperCase()}: ${newTx.kategoriNama} (${newTx.dompetNama})`, newTx.nominal);
+                setActivityLogs(nextLogs);
+                saveStateBoth((s) => ({ ...s, transactions: next, logs: nextLogs }));
                 setShowTxModal(false);
                 showToast('Transaksi berhasil disimpan!');
               }}
